@@ -485,12 +485,13 @@ impl Cpu {
         }
     }
 
-    fn rot_shift_r8(&mut self, reg8: Reg8, op: RotShiftOp) -> u8 {
+    fn rot_shift_r8(&mut self, reg8: Reg8, op: RotShiftOp, cb_mode: bool) -> u8 {
         use RotShiftOp::*;
 
         let value = self.read_r8(reg8);
         let result: u8;
         let mut carry = false;
+        let old_carry = self.registers.flag_carry() as u8;
 
         match op {
             Rlc => {
@@ -502,12 +503,10 @@ impl Cpu {
                 result = value.rotate_right(1);
             }
             Rl => {
-                let old_carry = self.registers.flag_carry() as u8;
                 carry = value & BIT_7_MASK != 0;
                 result = (value << 1) | old_carry;
             }
             Rr => {
-                let old_carry = self.registers.flag_carry() as u8;
                 carry = value & 0b1 != 0;
                 result = (value >> 1) | (old_carry << 7);
             }
@@ -531,11 +530,8 @@ impl Cpu {
             }
         }
 
-        let zero;
-        match reg8 {
-            Reg8::A => zero = false,
-            _ => zero = result == 0,
-        }
+        // CB mode sets zero flag
+        let zero = if cb_mode {result == 0} else { false };
         self.registers.set_flags(zero, false, false, carry);
 
         result
@@ -699,7 +695,7 @@ impl Cpu {
             }
 
             RotA { op } => {
-                let val = self.rot_shift_r8(Reg8::A, op);
+                let val = self.rot_shift_r8(Reg8::A, op, false);
                 self.write_r8(Reg8::A, val);
                 1
             }
@@ -741,12 +737,21 @@ impl Cpu {
                     Cpl => {
                         let val = self.read_r8(Reg8::A);
                         self.write_r8(Reg8::A, !val);
+
+                        self.registers.set_sub(true);
+                        self.registers.set_half(true);
                     }
                     Scf => {
                         self.registers.set_carry(true);
+
+                        self.registers.set_sub(false);
+                        self.registers.set_half(false);
                     }
                     Ccf => {
                         self.registers.set_carry(!self.registers.flag_carry());
+
+                        self.registers.set_sub(false);
+                        self.registers.set_half(false);
                     }
                 }
                 1
@@ -866,7 +871,7 @@ impl Cpu {
                 use CBInstruction::*;
                 match cb_instr {
                     Rot { op, operand } => {
-                        let val = self.rot_shift_r8(operand, op);
+                        let val = self.rot_shift_r8(operand, op, true);
                         self.write_r8(operand, val);
                         if matches!(operand, Reg8::HLMem) { 4 } else { 2 }
                     }
@@ -1034,6 +1039,19 @@ impl Registers {
 
     pub fn flag_carry(&self) -> bool {
         self.f & BIT_4_MASK != 0
+    }
+
+    // TODO - improve these setters; inneficient
+    pub fn set_zero(&mut self, val: bool) {
+        self.set_flags(val, self.flag_sub(), self.flag_half(), self.flag_carry());
+    }
+
+    pub fn set_sub(&mut self, val: bool) {
+        self.set_flags(self.flag_zero(), val, self.flag_half(), self.flag_carry());
+    }
+
+    pub fn set_half(&mut self, val: bool) {
+        self.set_flags(self.flag_zero(), self.flag_sub(), val, self.flag_carry());
     }
 
     pub fn set_carry(&mut self, val: bool) {
