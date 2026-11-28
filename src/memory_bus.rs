@@ -1,14 +1,19 @@
 use std::{error::Error, fs, path::Path};
 
-#[derive(Debug, Clone, Copy)]
+use crate::gb_timer::Timer;
+use crate::constants::addresses::*;
+
+#[derive(Debug)]
 pub(crate) struct MemoryBus {
     address_space: [u8; 0x10000],
+    timer: Timer,
 }
 
 impl MemoryBus {
     pub fn new() -> Self {
         MemoryBus {
             address_space: [0; 0x10000],
+            timer: Timer::new(),
         }
     }
 
@@ -38,17 +43,26 @@ impl MemoryBus {
                 use std::io::Write;
                 std::io::stdout().flush().unwrap();
             }
-            _ => {}
+            DIV_ADDRESS..=TAC_ADDRESS => self.timer.write(address, value),
+            _ => {
+                self.address_space[address as usize] = value;
+            }
         }
         // TODO - check for forbidden addresses
-        self.address_space[address as usize] = value;
     }
 
     pub fn read(&self, address: u16) -> u8 {
         // TODO - check for forbidden reads perhaps
         match address {
-            0xFF44 => 0x90, // NOTE - hardcoded for gameboy doctor while PPU not finished
+            0xFF44 => 0x90, // TODO - hardcoded for gameboy doctor while PPU not finished
+            DIV_ADDRESS..=TAC_ADDRESS => self.timer.read(address),
             _ => self.address_space[address as usize]
         }
+    }
+
+    pub fn tick(&mut self, m_cycles: u8) {
+        let iflag = self.read(IF_ADDRESS);
+        let new_flag = self.timer.tick(m_cycles, iflag);
+        self.write(IF_ADDRESS, new_flag);
     }
 }

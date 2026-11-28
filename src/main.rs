@@ -5,6 +5,8 @@ use std::process::exit;
 mod cpu;
 mod memory_bus;
 mod ppu;
+mod gb_timer;
+mod constants;
 
 fn main() -> Result<(), Box<dyn Error>> {
 

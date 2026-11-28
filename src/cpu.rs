@@ -1,16 +1,15 @@
+use crate::cpu::Reg8::HLMem;
 use crate::memory_bus::MemoryBus;
-
-const BIT_7_MASK: u8 = 0b1000_0000;
-const BIT_6_MASK: u8 = 0b0100_0000;
-const BIT_5_MASK: u8 = 0b0010_0000;
-const BIT_4_MASK: u8 = 0b0001_0000;
+use crate::constants::bit_mask::*;
+use crate::constants::addresses::*;
 
 pub(crate) struct Cpu {
     registers: Registers,
     bus: MemoryBus,
     flag_ime: bool,
-    pending_ime: bool,
+    ei_called: bool,
     locked: bool,
+    halt: bool,
 }
 
 impl Cpu {
@@ -19,30 +18,101 @@ impl Cpu {
             registers: Registers::new(),
             bus: bus,
             flag_ime: false,
-            pending_ime: false,
+            ei_called: false,
             locked: false,
+            halt: false,
         }
     }
 
     pub fn step(&mut self) -> u8 {
-        
-        // Gameboy doctor printing format
-        // TODO - set this an optional flag
-        let r = &self.registers;
-        let pc = r.pc;
-        println!(
-            "A:{:02X} F:{:02X} B:{:02X} C:{:02X} D:{:02X} E:{:02X} H:{:02X} L:{:02X} SP:{:04X} PC:{:04X} PCMEM:{:02X},{:02X},{:02X},{:02X}",
-            r.a, r.f, r.b, r.c, r.d, r.e, r.h, r.l, r.sp, pc,
-            self.bus.read(pc),
-            self.bus.read(pc.wrapping_add(1)),
-            self.bus.read(pc.wrapping_add(2)),
-            self.bus.read(pc.wrapping_add(3)),
-        );
+        let cycles = self.lifecycle();
+        self.bus.tick(cycles);
+        cycles
+    }
+
+    fn lifecycle(&mut self) -> u8 {
+
+        if !(self.halt) {
+            // Gameboy doctor printing format
+            // TODO - set this an optional flag
+            let r = &self.registers;
+            let pc = r.pc;
+            println!(
+                "A:{:02X} F:{:02X} B:{:02X} C:{:02X} D:{:02X} E:{:02X} H:{:02X} L:{:02X} SP:{:04X} PC:{:04X} PCMEM:{:02X},{:02X},{:02X},{:02X}",
+                r.a, r.f, r.b, r.c, r.d, r.e, r.h, r.l, r.sp, pc,
+                self.bus.read(pc),
+                self.bus.read(pc.wrapping_add(1)),
+                self.bus.read(pc.wrapping_add(2)),
+                self.bus.read(pc.wrapping_add(3)),
+            );
+        }
+
+        let mut total_cycles: u8 = 0;
+
+        // Handle Interrupts before gameboy doctor
+        match self.handle_interrupts() {
+            Some(cycle) => { 
+                total_cycles += cycle;
+            },
+            None => (),
+        }
+
+        if self.halt {
+            return 1
+        }
+
+        // IME should only be enabled
+        // in the instruction after EI
+        let pending_ime = self.ei_called;
 
         let undecoded = self.fetch8();
         let instruction = self.decode(undecoded);
         // println!("{:?}", instruction);
-        self.execute(instruction)
+        total_cycles += self.execute(instruction);
+
+        if pending_ime {
+            self.flag_ime = true;
+            self.ei_called = false;
+        }
+
+        total_cycles
+    }
+
+    fn handle_interrupts(&mut self) -> Option<u8> {
+        let ie = self.bus.read(IE_ADDRESS);
+        let iflag = self.bus.read(IF_ADDRESS);
+        // Interrupt must be enabled and requested
+        let pending = ie & iflag & INRPT_MASK;
+
+        if pending == 0 {
+            return None;
+        }
+
+        self.halt = false;
+
+        if !self.flag_ime {
+            return None;
+        }
+
+        eprintln!(
+            "ime:{} ie:{:02X} if:{:02X} pending:{:02X}",
+            self.flag_ime,
+            self.bus.read(0xFFFF),
+            self.bus.read(0xFF0F),
+            self.bus.read(0xFFFF) & self.bus.read(0xFF0F) & 0x1F,
+        );
+
+        self.flag_ime = false;
+
+        let offset = pending.trailing_zeros() as u16;
+
+        self.bus.write(IF_ADDRESS, iflag & !(1 << offset));
+
+        let ret_addr = self.registers.pc;
+        self.push_stack(ret_addr);
+        self.registers.pc = 0x0040 + offset * 8;
+
+        Some(5)
     }
 
     fn fetch8(&mut self) -> u8 {
@@ -525,15 +595,16 @@ impl Cpu {
         (cycles, addr)
     }
 
-    fn signed_add_sp_imm8(&mut self) {
+    fn signed_add_sp_imm8(&mut self) -> u16{
         let val = self.fetch8();
         let sp = self.registers.sp;
 
         let half = (sp & 0x000F) + (val as u16 & 0x000F) > 0x000F;
         let carry = (sp & 0x00FF) + (val as u16 & 0x00FF) > 0x00FF;
 
-        self.registers.sp = sp.wrapping_add_signed(val as i16);
         self.registers.set_flags(false, false, half, carry);
+        let signed_val = val as i8;
+        sp.wrapping_add_signed(signed_val as i16)
     }
 
     fn execute(&mut self, instruction: Instruction) -> u8 {
@@ -576,7 +647,6 @@ impl Cpu {
                 // TODO - care for [HL] cycles
                 let val = self.read_r16(operand);
                 self.write_r16(operand, val.wrapping_add(1));
-                
                 2
             }
 
@@ -700,8 +770,12 @@ impl Cpu {
             }
 
             LdR8R8 { dest, src } => {
-                let val = self.read_r8(src);
-                self.write_r8(dest, val);
+                if matches!((dest,src), (HLMem, HLMem)) {
+                  self.halt = true;      
+                } else {
+                    let val = self.read_r8(src);
+                    self.write_r8(dest, val);
+                }
                 1
             }
 
@@ -845,13 +919,13 @@ impl Cpu {
             }
 
             AddSpImm8 => {
-                self.signed_add_sp_imm8();
+                self.registers.sp = self.signed_add_sp_imm8();
                 4
             }
 
             LdHlSpImm8 => {
-                self.signed_add_sp_imm8();
-                self.registers.set_hl(self.registers.sp);
+                let result = self.signed_add_sp_imm8();
+                self.registers.set_hl(result);
                 3
             }
 
@@ -862,11 +936,12 @@ impl Cpu {
 
             Di => {
                 self.flag_ime = false;
+                self.ei_called = false;
                 1
             }
 
             Ei => {
-                self.pending_ime = true;
+                self.ei_called = true;
                 1
             }
 
