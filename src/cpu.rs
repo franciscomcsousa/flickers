@@ -1,4 +1,3 @@
-use crate::cpu::Reg8::HLMem;
 use crate::memory_bus::MemoryBus;
 use crate::constants::bit_mask::*;
 use crate::constants::addresses::*;
@@ -32,20 +31,6 @@ impl Cpu {
 
     fn lifecycle(&mut self) -> u8 {
 
-        // if !(self.halt) {
-        //     // Gameboy doctor printing format
-        //     // TODO - set this an optional flag
-        //     let r = &self.registers;
-        //     let pc = r.pc;
-        //     println!(
-        //         "A:{:02X} F:{:02X} B:{:02X} C:{:02X} D:{:02X} E:{:02X} H:{:02X} L:{:02X} SP:{:04X} PC:{:04X} PCMEM:{:02X},{:02X},{:02X},{:02X}",
-        //         r.a, r.f, r.b, r.c, r.d, r.e, r.h, r.l, r.sp, pc,
-        //         self.bus.read(pc),
-        //         self.bus.read(pc.wrapping_add(1)),
-        //         self.bus.read(pc.wrapping_add(2)),
-        //         self.bus.read(pc.wrapping_add(3)),
-        //     );
-        // }
         let mut total_cycles: u8 = 0;
 
         // Handle Interrupts before gameboy doctor
@@ -66,7 +51,6 @@ impl Cpu {
 
         let undecoded = self.fetch8();
         let instruction = self.decode(undecoded);
-        // println!("{:?}", instruction);
         total_cycles += self.execute(instruction);
 
         if pending_ime {
@@ -93,14 +77,6 @@ impl Cpu {
             return None;
         }
 
-        eprintln!(
-            "ime:{} ie:{:02X} if:{:02X} pending:{:02X}",
-            self.flag_ime,
-            self.bus.read(0xFFFF),
-            self.bus.read(0xFF0F),
-            self.bus.read(0xFFFF) & self.bus.read(0xFF0F) & 0x1F,
-        );
-
         self.flag_ime = false;
 
         let offset = pending.trailing_zeros() as u16;
@@ -116,7 +92,7 @@ impl Cpu {
 
     fn fetch8(&mut self) -> u8 {
         let op_code = self.bus.read(self.registers.pc);
-        self.registers.pc += 1;
+        self.registers.pc = self.registers.pc.wrapping_add(1);
         op_code
     }
 
@@ -293,7 +269,7 @@ impl Cpu {
 
             // Block 1
             (1, _, _) =>{
-                if matches!((reg8_y, reg8_z), (HLMem, HLMem)) {
+                if matches!((reg8_y, reg8_z), (Reg8::HLMem, Reg8::HLMem)) {
                     Halt
                 } else {
                     LdR8R8 {
@@ -676,7 +652,7 @@ impl Cpu {
                 self.write_r8(operand, result);
                 self.registers.set_flags(result == 0, false, half, carry);
                 match operand {
-                    HLMem => 3,
+                    Reg8::HLMem => 3,
                     _ => 1,
                 }
             }
@@ -689,7 +665,7 @@ impl Cpu {
                 self.write_r8(operand, result);
                 self.registers.set_flags(result == 0, true, half, carry);
                 match operand {
-                    HLMem => 3,
+                    Reg8::HLMem => 3,
                     _ => 1,
                 }
             }
@@ -698,7 +674,7 @@ impl Cpu {
                 let val = self.fetch8();
                 self.write_r8(dest, val);
                 match dest {
-                    HLMem => 3,
+                    Reg8::HLMem => 3,
                     _ => 2,
                 }
             }
@@ -787,8 +763,8 @@ impl Cpu {
                 let val = self.read_r8(src);
                 self.write_r8(dest, val);
                 match (dest, src) {
-                    (HLMem, _) => 2,
-                    (_, HLMem) => 2,
+                    (Reg8::HLMem, _) => 2,
+                    (_, Reg8::HLMem) => 2,
                     (_, _) => 1,
                 }
             }

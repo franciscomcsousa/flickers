@@ -4,13 +4,23 @@ Lobste.rs is a minimal GameBoy emulator written in Rust. This is a personal proj
 
 ## Current State
 
-Other features of the emulator will be added here, I just haven't figured them out yet :P.
+Other features of the emulator will most likely be added here, I just haven't figured them out yet :P.
 
 ### CPU
 
-The fetch, decode and execute logic is (hopefully) concluded, most logic is present in [cpu.rs](/src/cpu.rs).
+The fetch, decode and execute logic isconcluded, most logic is present in [cpu.rs](/src/cpu.rs).
 
-Currently, I have only tested [Blargg's test 01](https://github.com/retrio/gb-test-roms/tree/master/cpu_instrs/individual), which does pass.
+Currently, [Blargg's tests cpu_instrs](https://github.com/retrio/gb-test-roms/tree/master/cpu_instrs) successfully pass as well as [instr_timming](https://github.com/retrio/gb-test-roms/tree/master/instr_timing). 
+
+[Memory timings](https://github.com/retrio/gb-test-roms/tree/master/mem_timing) are not passing yet. This will be left for a later stage, as having a working PPU is more interesting than correcting the sub-intruction timmings of writes and reads.
+
+#### Interrupts
+
+Working fine.
+
+#### Timers
+
+Appear to be working fine, they were somewhat tested in [instr_timming](https://github.com/retrio/gb-test-roms/tree/master/instr_timing).
 
 ### PPU
 
@@ -28,4 +38,4 @@ Most of the information I got to develop this gameboy from [Pac Docs](https://gb
 
 Will also be using [Blargg's tests](https://github.com/retrio/gb-test-roms) to test the emulator's features.
 
-[Gameboy doctor](https://github.com/robert/gameboy-doctor) is a really useful script that compares a control output with the one from yours.
+[Gameboy doctor](https://github.com/robert/gameboy-doctor) is a really useful tool that compares a control output with the your output.

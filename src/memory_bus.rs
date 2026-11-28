@@ -21,14 +21,14 @@ impl MemoryBus {
         let rom = fs::read(path)?;
         let rom_len = rom.len();
 
-        // if rom_len > 0x8000 {
-        //     return Err(format!(
-        //         "ROM size too big ({} bytes long, maximum size 32768 bytes). ROM path: {}",
-        //         rom_len,
-        //         path.display()
-        //     )
-        //     .into());
-        // }
+        if rom_len > 0x8000 {
+            return Err(format!(
+                "ROM size too big ({} bytes long, maximum size 32768 bytes). ROM path: {}",
+                rom_len,
+                path.display()
+            )
+            .into());
+        }
 
         self.address_space[..rom_len].copy_from_slice(&rom);
 
