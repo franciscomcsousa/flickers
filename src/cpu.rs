@@ -32,21 +32,20 @@ impl Cpu {
 
     fn lifecycle(&mut self) -> u8 {
 
-        if !(self.halt) {
-            // Gameboy doctor printing format
-            // TODO - set this an optional flag
-            let r = &self.registers;
-            let pc = r.pc;
-            println!(
-                "A:{:02X} F:{:02X} B:{:02X} C:{:02X} D:{:02X} E:{:02X} H:{:02X} L:{:02X} SP:{:04X} PC:{:04X} PCMEM:{:02X},{:02X},{:02X},{:02X}",
-                r.a, r.f, r.b, r.c, r.d, r.e, r.h, r.l, r.sp, pc,
-                self.bus.read(pc),
-                self.bus.read(pc.wrapping_add(1)),
-                self.bus.read(pc.wrapping_add(2)),
-                self.bus.read(pc.wrapping_add(3)),
-            );
-        }
-
+        // if !(self.halt) {
+        //     // Gameboy doctor printing format
+        //     // TODO - set this an optional flag
+        //     let r = &self.registers;
+        //     let pc = r.pc;
+        //     println!(
+        //         "A:{:02X} F:{:02X} B:{:02X} C:{:02X} D:{:02X} E:{:02X} H:{:02X} L:{:02X} SP:{:04X} PC:{:04X} PCMEM:{:02X},{:02X},{:02X},{:02X}",
+        //         r.a, r.f, r.b, r.c, r.d, r.e, r.h, r.l, r.sp, pc,
+        //         self.bus.read(pc),
+        //         self.bus.read(pc.wrapping_add(1)),
+        //         self.bus.read(pc.wrapping_add(2)),
+        //         self.bus.read(pc.wrapping_add(3)),
+        //     );
+        // }
         let mut total_cycles: u8 = 0;
 
         // Handle Interrupts before gameboy doctor
@@ -263,10 +262,10 @@ impl Cpu {
             }
             (0, _, 0x2) => {
                 match fields.q {
-                    0 => LdMemA {
+                    0 => LdR16MemA {
                         dst_addr: reg16_mem,
                     },
-                    _ => LdAMem {
+                    _ => LdAR16Mem {
                         src_addr: reg16_mem,
                     }, // 1
                 }
@@ -293,11 +292,16 @@ impl Cpu {
             }
 
             // Block 1
-            (1, _, _) => LdR8R8 {
-                dest: reg8_y,
-                src: reg8_z,
-            },
-
+            (1, _, _) =>{
+                if matches!((reg8_y, reg8_z), (HLMem, HLMem)) {
+                    Halt
+                } else {
+                    LdR8R8 {
+                        dest: reg8_y,
+                        src: reg8_z,
+                    }
+                }
+            }, 
             // Block 2
             (2, _, _) => AluAR8 {
                 operand: reg8_z,
@@ -614,19 +618,18 @@ impl Cpu {
                 3
             }
 
-            // TODO - perhaps move these two to LoadA and StoreA repectively
-            LdMemA { dst_addr } => {
+            LdR16MemA { dst_addr } => {
                 let value = self.read_r8(Reg8::A);
                 let address = self.read_r16(dst_addr);
                 self.bus.write(address, value);
-                4
+                2
             }
 
-            LdAMem { src_addr } => {
+            LdAR16Mem { src_addr } => {
                 let address = self.read_r16(src_addr);
                 let value = self.bus.read(address);
                 self.write_r8(Reg8::A, value);
-                4
+                2
             }
 
             LdImm16Sp => {
@@ -640,14 +643,12 @@ impl Cpu {
             }
 
             IncR16 { operand } => {
-                // TODO - care for [HL] cycles
                 let val = self.read_r16(operand);
                 self.write_r16(operand, val.wrapping_add(1));
                 2
             }
 
             DecR16 { operand } => {
-                // TODO - care for [HL] cycles
                 let val = self.read_r16(operand);
                 self.write_r16(operand, val.wrapping_sub(1));
                 2
@@ -668,14 +669,16 @@ impl Cpu {
             }
 
             IncR8 { operand } => {
-                // TODO - INC [HL] is 3 cycles
                 let val = self.read_r8(operand);
                 let result = val.wrapping_add(1);
                 let half = (val & 0x0F) == 0x0F;
                 let carry = self.registers.flag_carry();
                 self.write_r8(operand, result);
                 self.registers.set_flags(result == 0, false, half, carry);
-                1
+                match operand {
+                    HLMem => 3,
+                    _ => 1,
+                }
             }
 
             DecR8 { operand } => {
@@ -685,13 +688,19 @@ impl Cpu {
                 let carry = self.registers.flag_carry();
                 self.write_r8(operand, result);
                 self.registers.set_flags(result == 0, true, half, carry);
-                1
+                match operand {
+                    HLMem => 3,
+                    _ => 1,
+                }
             }
 
             LdR8Imm8 { dest } => {
                 let val = self.fetch8();
                 self.write_r8(dest, val);
-                2
+                match dest {
+                    HLMem => 3,
+                    _ => 2,
+                }
             }
 
             RotA { op } => {
@@ -775,12 +784,17 @@ impl Cpu {
             }
 
             LdR8R8 { dest, src } => {
-                if matches!((dest,src), (HLMem, HLMem)) {
-                  self.halt = true;      
-                } else {
-                    let val = self.read_r8(src);
-                    self.write_r8(dest, val);
+                let val = self.read_r8(src);
+                self.write_r8(dest, val);
+                match (dest, src) {
+                    (HLMem, _) => 2,
+                    (_, HLMem) => 2,
+                    (_, _) => 1,
                 }
+            }
+
+            Halt => {
+                self.halt = true;
                 1
             }
 
@@ -1224,8 +1238,8 @@ enum Instruction {
     Nop,
     // Block 0
     LdR16Imm16 { dst: Reg16 },
-    LdMemA { dst_addr: Reg16 },
-    LdAMem { src_addr: Reg16 },
+    LdR16MemA { dst_addr: Reg16 },
+    LdAR16Mem { src_addr: Reg16 },
     LdImm16Sp,
 
     IncR16 { operand: Reg16 },
@@ -1245,6 +1259,7 @@ enum Instruction {
 
     // Block 1
     LdR8R8 { dest: Reg8, src: Reg8 },
+    Halt,
 
     // Block 2
     AluAR8 { operand: Reg8, op: AluOp },
