@@ -35,6 +35,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "flickers"
+version = "0.1.0"
+dependencies = [
+ "rand",
+ "sdl2",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -57,14 +65,6 @@ name = "libc"
 version = "0.2.189"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
-
-[[package]]
-name = "lobsters"
-version = "0.1.0"
-dependencies = [
- "rand",
- "sdl2",
-]
 
 [[package]]
 name = "r-efi"

@@ -1,6 +1,6 @@
-# Lobste.rs
+# Flicke.rs
 
-Lobste.rs is a minimal GameBoy emulator written in Rust. This is a personal project of mine that aims to learn and explore Rust's features. Any feedback is welcome.
+Flicke.rs is a minimal GameBoy emulator written in Rust. This is a personal project of mine that aims to learn and explore Rust's features. Any feedback is welcome.
 
 ## Current State
 

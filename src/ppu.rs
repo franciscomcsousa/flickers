@@ -23,7 +23,7 @@ impl Screen {
         let real_height = (HEIGHT * SCALE) as u32;
 
         let window = video_subsystem
-            .window("Lobsters", real_width, real_height)
+            .window("Flickers", real_width, real_height)
             .position_centered()
             .build()
             .unwrap();
