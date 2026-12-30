@@ -2,11 +2,12 @@ use std::{error::Error, fs, path::Path};
 
 use crate::gb_timer::Timer;
 use crate::constants::addresses::*;
+use crate::ppu::Ppu;
 
-#[derive(Debug)]
 pub(crate) struct MemoryBus {
     address_space: [u8; 0x10000],
     timer: Timer,
+    ppu: Ppu,
 }
 
 impl MemoryBus {
@@ -14,6 +15,7 @@ impl MemoryBus {
         MemoryBus {
             address_space: [0; 0x10000],
             timer: Timer::new(),
+            ppu: Ppu::new(),
         }
     }
 
@@ -36,14 +38,18 @@ impl MemoryBus {
     }
 
     pub fn write(&mut self, address: u16, value: u8) {
-        // NOTE - temporary serial port
         match address {
+            // NOTE - temporary serial port
             0xFF02 if value == 0x81 => {
                 eprint!("{}", self.address_space[0xFF01] as char);
                 use std::io::Write;
                 std::io::stdout().flush().unwrap();
             }
             DIV_ADDRESS..=TAC_ADDRESS => self.timer.write(address, value),
+            LCDC_ADDRESS..=WX_ADDRESS => self.ppu.write_register(address, value),
+            VRAM_START..=VRAM_END => self.ppu.write_vram(address, value),
+            OAM_START..=OAM_END => self.ppu.write_oam(address, value),
+            // TODO - this should be split across domains
             _ => {
                 self.address_space[address as usize] = value;
             }
@@ -56,6 +62,9 @@ impl MemoryBus {
         match address {
             0xFF44 => 0x90, // TODO - hardcoded for gameboy doctor while PPU not finished
             DIV_ADDRESS..=TAC_ADDRESS => self.timer.read(address),
+            LCDC_ADDRESS..=WX_ADDRESS => self.ppu.read_register(address),
+            VRAM_START..=VRAM_END => self.ppu.read_vram(address),
+            OAM_START..=OAM_END => self.ppu.read_oam(address),
             _ => self.address_space[address as usize]
         }
     }

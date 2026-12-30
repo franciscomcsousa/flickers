@@ -4,6 +4,7 @@ use std::process::exit;
 
 mod cpu;
 mod memory_bus;
+mod screen;
 mod ppu;
 mod gb_timer;
 mod constants;
